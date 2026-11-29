@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 try:
@@ -121,3 +124,27 @@ async def transcribe_audio(payload: TranscribeRequest) -> dict[str, Any]:
         audio_base64=payload.audio_base64,
         language=payload.language,
     )
+
+
+# Serve built React SPA when /app/static (or <repo>/static) exists (e.g. inside Docker)
+_CANDIDATE_STATIC = Path(__file__).resolve().parent.parent / "static"
+STATIC_DIR = _CANDIDATE_STATIC if _CANDIDATE_STATIC.is_dir() else Path("/app/static")
+
+if STATIC_DIR.is_dir() and (STATIC_DIR / "index.html").is_file():
+    _static_root = STATIC_DIR.resolve()
+    _assets_dir = _static_root / "assets"
+    if _assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="static-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str) -> FileResponse:
+        """Serve static frontend assets and fall back to index.html for client-side routes."""
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+
+        if full_path:
+            candidate = (_static_root / full_path).resolve()
+            if candidate.is_relative_to(_static_root) and candidate.is_file():
+                return FileResponse(str(candidate))
+
+        return FileResponse(str(_static_root / "index.html"))
