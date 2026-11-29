@@ -1,0 +1,101 @@
+import React from "react";
+import { Volume2, VolumeX, Radio, Sparkles } from "lucide-react";
+import { LANGUAGE_OPTIONS, Translations } from "../i18n";
+import { LanguageCode, WisprMode } from "../types";
+
+interface HeaderBarProps {
+  language: LanguageCode;
+  onSelectLanguage: (lang: LanguageCode) => void;
+  wisprMode: WisprMode;
+  isMuted: boolean;
+  onToggleMute: () => void;
+  t: Translations;
+}
+
+export const HeaderBar: React.FC<HeaderBarProps> = ({
+  language,
+  onSelectLanguage,
+  wisprMode,
+  isMuted,
+  onToggleMute,
+  t,
+}) => {
+  return (
+    <header className="bg-[#0F2942] text-white px-4 pt-4 pb-3 rounded-b-2xl shadow-md">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-extrabold tracking-tight leading-none">
+              {t.brandEnglish}{" "}
+              <span className="text-amber-300 font-bold">/ {t.brandNative}</span>
+            </h1>
+          </div>
+          <p className="text-sm text-slate-200 mt-1 leading-snug">{t.tagline}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleMute}
+          aria-label={isMuted ? t.unmuteTts : t.muteTts}
+          title={isMuted ? t.unmuteTts : t.muteTts}
+          className={`shrink-0 min-h-[48px] min-w-[48px] px-3 rounded-xl flex items-center justify-center gap-1.5 text-sm font-semibold transition-colors border ${
+            isMuted
+              ? "bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"
+              : "bg-amber-500/20 border-amber-400/50 text-amber-200 hover:bg-amber-500/30"
+          }`}
+        >
+          {isMuted ? (
+            <VolumeX className="w-5 h-5 shrink-0" />
+          ) : (
+            <Volume2 className="w-5 h-5 shrink-0" />
+          )}
+          <span className="sr-only sm:not-sr-only">
+            {isMuted ? t.unmuteTts : t.muteTts}
+          </span>
+        </button>
+      </div>
+
+      {/* Honest voice engine status pill */}
+      <div className="mt-2.5 flex items-center gap-2">
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+            wisprMode === "api"
+              ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
+              : "bg-amber-500/15 border-amber-300/40 text-amber-100"
+          }`}
+        >
+          {wisprMode === "api" ? (
+            <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+          ) : (
+            <Radio className="w-3.5 h-3.5 text-amber-300" />
+          )}
+          {wisprMode === "api" ? t.wisprApiBadge : t.localVoiceBadge}
+        </span>
+      </div>
+
+      {/* Horizontal scrollable language selector pills */}
+      <nav
+        aria-label="Language selection"
+        className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+      >
+        {LANGUAGE_OPTIONS.map((opt) => {
+          const active = language === opt.code;
+          return (
+            <button
+              key={opt.code}
+              type="button"
+              onClick={() => onSelectLanguage(opt.code)}
+              className={`shrink-0 min-h-[44px] px-4 py-2 rounded-full text-base font-semibold transition-all border ${
+                active
+                  ? "bg-[#D97706] border-amber-300 text-white shadow-sm"
+                  : "bg-[#1A3B5C] border-slate-600/70 text-slate-100 hover:bg-[#234B73]"
+              }`}
+            >
+              {opt.nativeLabel}
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+};
