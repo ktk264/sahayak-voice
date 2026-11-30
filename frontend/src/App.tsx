@@ -99,6 +99,7 @@ export const App: React.FC = () => {
   const schemesRef = useRef<SchemeItem[]>([]);
 
   const elConversationRef = useRef<ElevenLabsConversation | null>(null);
+  const elAgentIdRef = useRef<string | null>(null);
   const wavSessionRef = useRef<WavRecordingSession | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finalSpeechRef = useRef<string>("");
@@ -137,6 +138,9 @@ export const App: React.FC = () => {
         if (data.voice_engine) {
           setVoiceEngine(data.voice_engine);
           voiceEngineRef.current = data.voice_engine;
+        }
+        if (data.elevenlabs_agent_id) {
+          elAgentIdRef.current = data.elevenlabs_agent_id;
         }
         if (data.stt_provider) setSttProvider(data.stt_provider);
         if (data.tts_provider) setTtsProvider(data.tts_provider);
@@ -592,14 +596,25 @@ export const App: React.FC = () => {
       setPhase("thinking");
       try {
         await navigator.mediaDevices.getUserMedia({ audio: true });
+        let sessionTarget: { signedUrl: string } | { agentId: string } | null = null;
+
+        // Try private signed URL first; if API key lacks convai_write, fall back to public agentId
         const urlRes = await fetch("/api/elevenlabs/signed-url");
-        if (!urlRes.ok) {
-          throw new Error("Could not fetch ElevenLabs Agent signed URL");
+        if (urlRes.ok) {
+          const { signed_url } = (await urlRes.json()) as { signed_url: string };
+          if (signed_url) {
+            sessionTarget = { signedUrl: signed_url };
+          }
         }
-        const { signed_url } = (await urlRes.json()) as { signed_url: string };
+        if (!sessionTarget && elAgentIdRef.current) {
+          sessionTarget = { agentId: elAgentIdRef.current };
+        }
+        if (!sessionTarget) {
+          throw new Error("Could not connect to ElevenLabs Agent (missing signedUrl and agentId)");
+        }
 
         const conv = await Conversation.startSession({
-          signedUrl: signed_url,
+          ...sessionTarget,
           connectionType: "websocket",
           clientTools: {
             search_schemes: async (params: {

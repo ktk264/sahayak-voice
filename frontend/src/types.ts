@@ -30,6 +30,7 @@ export interface ConfigResponse {
   tts_provider: TtsProvider;
   elevenlabs_configured: boolean;
   elevenlabs_agent_configured?: boolean;
+  elevenlabs_agent_id?: string | null;
   llm_configured: boolean;
   supported_languages: SupportedLanguage[];
 }

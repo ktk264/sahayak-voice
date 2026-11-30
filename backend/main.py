@@ -173,6 +173,11 @@ def get_config() -> dict[str, Any]:
         "tts_provider": _get_tts_provider(),
         "elevenlabs_configured": elevenlabs_client.is_elevenlabs_configured(),
         "elevenlabs_agent_configured": elevenlabs_client.is_elevenlabs_agent_configured(),
+        "elevenlabs_agent_id": (
+            elevenlabs_client.get_elevenlabs_agent_id()
+            if elevenlabs_client.is_elevenlabs_agent_configured()
+            else None
+        ),
         "llm_configured": conversation_engine.is_llm_configured(),
         "supported_languages": list(nlp_extractor.SUPPORTED_LANGUAGES.values()),
     }
