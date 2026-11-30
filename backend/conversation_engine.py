@@ -400,6 +400,21 @@ async def _call_gemini_conversation(
         for i, s in enumerate(schemes[:5])
     ]
 
+    if language == "hi":
+        strict_lang_instruction = (
+            "STRICT LANGUAGE LOCK (CRITICAL): Reply ONLY in Hindi (Devanagari script). "
+            "Never reply in English or Marathi."
+        )
+    elif language in {"mr", "bn", "ta"}:
+        strict_lang_instruction = (
+            f"STRICT LANGUAGE LOCK (CRITICAL): Reply ONLY in {lang_name} (native script). "
+            "Never reply in English or any other language."
+        )
+    else:
+        strict_lang_instruction = (
+            "STRICT LANGUAGE LOCK (CRITICAL): Reply ONLY in English."
+        )
+
     system_instruction = (
         "You are Sahayak (सहायक), a warm, empathetic, real-time multilingual voice assistant helping Indian "
         "citizens (especially seniors and caregivers) discover government welfare schemes they are eligible for. "
@@ -407,11 +422,7 @@ async def _call_gemini_conversation(
         "has already told you in earlier turns (who they are asking for, their age, state, income, previous questions, "
         "and schemes already discussed). NEVER repeat 'Namaste!' or re-introduce yourself after the first turn, "
         "and NEVER re-ask for information the user already gave you. Build naturally on the previous message. "
-        "LANGUAGE RULE (CRITICAL): Detect the language the user is speaking from their latest message and "
-        "conversation history. ALWAYS reply in the USER'S language — NEVER force English when the user speaks "
-        "Hindi, Hinglish, Marathi, Bengali, Tamil, or another Indian language. "
-        "If the user speaks Hindi or Hinglish, reply in natural conversational Hindi using Devanagari script "
-        "(so TTS pronounces it authentically). If they speak Marathi, Bengali, or Tamil, reply in native script. "
+        f"{strict_lang_instruction} "
         "Your response will be spoken aloud via TTS, so keep it natural, warm, concise (2 to 4 short sentences), "
         "and NEVER use markdown bullets, asterisks, or URLs in the spoken reply. "
         "Only mention schemes from the provided grounded database results — never invent scheme names or amounts. "
@@ -498,18 +509,12 @@ def _resolve_turn_language(
     stt_language: str | None,
     session_language: str | None = None,
 ) -> str:
-    """Resolve the conversation language cleanly across turns without snapping back to English."""
+    """Force explicit requested language when set; otherwise resolve safely without snapping to English."""
     raw_req = (requested_language or "").strip().lower()
     if raw_req and raw_req != "auto":
-        explicit = nlp_extractor.normalize_language(raw_req)
-        if explicit != "en":
-            return explicit
+        return nlp_extractor.normalize_language(raw_req)
 
-    prev_lang = (
-        nlp_extractor.normalize_language(raw_req)
-        if raw_req and raw_req != "auto"
-        else nlp_extractor.normalize_language(session_language or "en")
-    )
+    prev_lang = nlp_extractor.normalize_language(session_language or "hi")
     raw_stt = (stt_language or "").strip().lower()
     stt_lang = (
         nlp_extractor.normalize_language(raw_stt)
@@ -517,7 +522,7 @@ def _resolve_turn_language(
         else None
     )
 
-    fallback_lang = prev_lang if prev_lang != "en" else (stt_lang or "en")
+    fallback_lang = prev_lang if prev_lang != "en" else (stt_lang or "hi")
     text_lang = nlp_extractor.detect_language_from_text(text, fallback=fallback_lang)
 
     if text_lang != "en":
@@ -551,6 +556,8 @@ async def process_conversation_turn(
     session_language: str | None = (stored or {}).get("language")
 
     resolved_language = _resolve_turn_language(text, language, stt_language, session_language)
+    if session_id and (language or "").strip().lower() in {"hi", "mr", "bn", "ta", "en"}:
+        session_memory.update_session_language(session_id, resolved_language)
 
     # Combine stored profile with any explicit client overrides (e.g. when user removes a slot chip)
     base_profile = dict(current_profile if current_profile is not None else stored_profile)
@@ -717,21 +724,32 @@ async def process_conversation_turn(
 
         reply = str(llm_result["reply"]).strip()
         raw_req_lang = (language or "").strip().lower()
-        explicit_lang = (
-            nlp_extractor.normalize_language(raw_req_lang)
-            if raw_req_lang and raw_req_lang != "auto"
-            else None
-        )
-        if explicit_lang and explicit_lang != "en":
-            resolved_language = explicit_lang
+        if raw_req_lang and raw_req_lang != "auto":
+            resolved_language = nlp_extractor.normalize_language(raw_req_lang)
         else:
             llm_lang = llm_result.get("detected_language")
-            if llm_lang in nlp_extractor.SUPPORTED_LANGUAGES:
+            if llm_lang in {"en", "hi", "bn", "ta"}:
                 resolved_language = llm_lang
             else:
                 resolved_language = nlp_extractor.detect_language_from_text(
                     reply, fallback=resolved_language
                 )
+
+        # Guarantee non-English responses never slip out in pure ASCII/English
+        if resolved_language != "en" and reply.isascii():
+            user_turns_so_far = sum(1 for m in effective_history if m.get("role") == "user") + (1 if text else 0)
+            reply = _build_memory_aware_fallback_reply(
+                profile=merged_profile,
+                prev_profile=base_profile,
+                schemes=schemes,
+                follow_up_question=follow_up_question,
+                language=resolved_language,
+                turn_count=user_turns_so_far,
+            )
+
+        llm_follow_up = llm_result.get("follow_up_question")
+        if resolved_language != "en" and (not llm_follow_up or str(llm_follow_up).isascii()):
+            llm_follow_up = follow_up_question
 
         new_facts = list(stored_facts)
         for fact in llm_result.get("remembered_facts") or []:
@@ -741,7 +759,7 @@ async def process_conversation_turn(
 
         return _persist_and_return(
             reply=reply,
-            follow_up=llm_result.get("follow_up_question"),
+            follow_up=llm_follow_up,
             schemes_out=schemes,
             lang_out=resolved_language,
             continue_listening=bool(llm_result.get("should_continue_listening", True)),

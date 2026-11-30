@@ -28,7 +28,6 @@ import {
   transcribeAudioEndpoint,
   WavRecordingSession,
 } from "./utils/audioRecorder";
-import { detectLanguageFromText } from "./utils/languageDetector";
 
 const EMPTY_PROFILE: UserProfile = {
   age: null,
@@ -63,7 +62,7 @@ const createFreshSessionId = (): string => {
 
 export const App: React.FC = () => {
   const [activeMode, setActiveMode] = useState<InputMode>("mic");
-  const [language, setLanguage] = useState<LanguageCode>("en");
+  const [language, setLanguage] = useState<LanguageCode>("hi");
   const [voiceEngine, setVoiceEngine] = useState<VoiceEngine>("browser");
   const [sttProvider, setSttProvider] = useState<SttProvider>("browser");
   const [ttsProvider, setTtsProvider] = useState<TtsProvider>("browser");
@@ -89,9 +88,8 @@ export const App: React.FC = () => {
   // Refs to keep continuous voice loop free of stale closures
   const sessionIdRef = useRef<string>(getOrCreateSessionId());
   const isLiveSessionRef = useRef(false);
-  const activeModeRef = useRef<InputMode>("mic");
   const voiceEngineRef = useRef<VoiceEngine>("browser");
-  const languageRef = useRef<LanguageCode>("en");
+  const languageRef = useRef<LanguageCode>("hi");
   const sttProviderRef = useRef<SttProvider>("browser");
   const ttsProviderRef = useRef<TtsProvider>("browser");
   const isMutedRef = useRef(false);
@@ -105,7 +103,6 @@ export const App: React.FC = () => {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finalSpeechRef = useRef<string>("");
 
-  activeModeRef.current = activeMode;
   voiceEngineRef.current = voiceEngine;
   languageRef.current = language;
   sttProviderRef.current = sttProvider;
@@ -155,10 +152,6 @@ export const App: React.FC = () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((sess) => {
         if (!active || !sess) return;
-        if (sess.language) {
-          setLanguage(sess.language as LanguageCode);
-          languageRef.current = sess.language as LanguageCode;
-        }
         if (sess.profile && Object.keys(sess.profile).length > 0) {
           const restoredProfile: UserProfile = {
             ...EMPTY_PROFILE,
@@ -301,10 +294,7 @@ export const App: React.FC = () => {
         }
 
         const data = (await response.json()) as AnalyzeResponse;
-        const resolvedLang: LanguageCode =
-          requestLang !== "auto"
-            ? requestLang
-            : data.detected_language ?? fallbackUiLang;
+        const lockedLang: LanguageCode = languageRef.current;
         const assistantReply = (
           data.reply ||
           data.spoken_summary ||
@@ -313,11 +303,9 @@ export const App: React.FC = () => {
         ).trim();
 
         // Update refs synchronously so back-to-back voice turns never read stale state
-        languageRef.current = resolvedLang;
         profileRef.current = data.profile;
         schemesRef.current = data.schemes || [];
 
-        setLanguage(resolvedLang);
         setProfile(data.profile);
         setSchemes(data.schemes || []);
 
@@ -336,7 +324,7 @@ export const App: React.FC = () => {
           isLiveSessionRef.current && data.should_continue_listening !== false;
 
         if (autoSpeak && assistantReply) {
-          void speakAndMaybeResume(assistantReply, resolvedLang, shouldContinue);
+          void speakAndMaybeResume(assistantReply, lockedLang, shouldContinue);
         } else if (shouldContinue) {
           beginListeningTurnRef.current();
         } else {
@@ -365,47 +353,19 @@ export const App: React.FC = () => {
 
       setPhase("transcribing");
       setAudioLevel(0);
-      const isWisprMode = activeModeRef.current === "wispr";
-      const resp = await transcribeAudioEndpoint(
-        base64Wav,
-        isWisprMode ? "auto" : languageRef.current
-      );
+      const lockedLang = languageRef.current;
+      const resp = await transcribeAudioEndpoint(base64Wav, lockedLang);
 
       if (resp.status === "ok" && resp.transcript) {
-        const prevLang = languageRef.current;
-        if (isWisprMode) {
-          const sttFallback =
-            prevLang !== "en" ? prevLang : resp.detected_language || prevLang;
-          const textDetected = detectLanguageFromText(resp.transcript, sttFallback);
-          const detectedLang: LanguageCode =
-            textDetected !== "en"
-              ? textDetected
-              : resp.detected_language && prevLang === "en"
-              ? resp.detected_language
-              : textDetected;
-          setLanguage(detectedLang);
-          languageRef.current = detectedLang;
-          await runChatTurn(
-            resp.transcript,
-            "auto",
-            detectedLang,
-            profileRef.current,
-            true,
-            resp.provider || sttProviderRef.current,
-            resp.detected_language || null
-          );
-        } else {
-          // In Mic mode, honor the user's explicit language selection
-          await runChatTurn(
-            resp.transcript,
-            prevLang,
-            prevLang,
-            profileRef.current,
-            true,
-            resp.provider || sttProviderRef.current,
-            resp.detected_language || null
-          );
-        }
+        await runChatTurn(
+          resp.transcript,
+          lockedLang,
+          lockedLang,
+          profileRef.current,
+          true,
+          resp.provider || sttProviderRef.current,
+          resp.detected_language || null
+        );
         return;
       }
 
@@ -492,29 +452,15 @@ export const App: React.FC = () => {
       const captured = finalSpeechRef.current.trim();
       setInterimText("");
       if (captured) {
-        if (activeModeRef.current === "wispr") {
-          const detectedLang = detectLanguageFromText(captured, languageRef.current);
-          setLanguage(detectedLang);
-          languageRef.current = detectedLang;
-          void runChatTurn(
-            captured,
-            "auto",
-            detectedLang,
-            profileRef.current,
-            true,
-            "browser"
-          );
-        } else {
-          const selectedLang = languageRef.current;
-          void runChatTurn(
-            captured,
-            selectedLang,
-            selectedLang,
-            profileRef.current,
-            true,
-            "browser"
-          );
-        }
+        const lockedLang = languageRef.current;
+        void runChatTurn(
+          captured,
+          lockedLang,
+          lockedLang,
+          profileRef.current,
+          true,
+          "browser"
+        );
       } else if (isLiveSessionRef.current) {
         window.setTimeout(() => {
           if (isLiveSessionRef.current) {
@@ -627,8 +573,8 @@ export const App: React.FC = () => {
     isLiveSessionRef.current = true;
     setIsLiveSession(true);
 
-    // Priority 2 (when Wispr Flow API key is not set): ElevenLabs Conversational AI Agent
-    if (voiceEngineRef.current === "elevenlabs_agent") {
+    // Priority 2 (English only): ElevenLabs Conversational AI Agent; bypass for non-English so /api/chat -> /api/tts speaks native language
+    if (voiceEngineRef.current === "elevenlabs_agent" && languageRef.current === "en") {
       setPhase("thinking");
       try {
         await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -712,14 +658,6 @@ export const App: React.FC = () => {
               (payload as { role?: string; source?: string }).role ??
               (payload as { role?: string; source?: string }).source;
             const role: "user" | "assistant" = rawRole === "user" ? "user" : "assistant";
-
-            if (activeModeRef.current === "wispr") {
-              const detected = detectLanguageFromText(text, languageRef.current);
-              if (detected !== languageRef.current) {
-                languageRef.current = detected;
-                setLanguage(detected);
-              }
-            }
 
             const newMsg: ChatMessage = {
               id: makeId(),
@@ -827,39 +765,21 @@ export const App: React.FC = () => {
     }
   }, [beginListeningTurn, handleAudioReadyForStt, phase]);
 
-  const handleDetectedLanguageChange = useCallback((detectedLang: LanguageCode) => {
-    setLanguage((prev) => (prev === detectedLang ? prev : detectedLang));
-  }, []);
-
   const handleSubmitTranscript = useCallback(
     (transcriptText: string, providerLabel?: string) => {
       const cleaned = transcriptText.trim();
       if (!cleaned) return;
-      if (activeMode === "wispr") {
-        const detectedLang = detectLanguageFromText(cleaned, languageRef.current);
-        setLanguage(detectedLang);
-        languageRef.current = detectedLang;
-        void runChatTurn(
-          cleaned,
-          "auto",
-          detectedLang,
-          profileRef.current,
-          true,
-          providerLabel
-        );
-      } else {
-        const selectedLang = languageRef.current;
-        void runChatTurn(
-          cleaned,
-          selectedLang,
-          selectedLang,
-          profileRef.current,
-          true,
-          providerLabel
-        );
-      }
+      const lockedLang = languageRef.current;
+      void runChatTurn(
+        cleaned,
+        lockedLang,
+        lockedLang,
+        profileRef.current,
+        true,
+        providerLabel
+      );
     },
-    [activeMode, runChatTurn]
+    [runChatTurn]
   );
 
   const handleSelectLanguage = (newLang: LanguageCode) => {
@@ -980,7 +900,6 @@ export const App: React.FC = () => {
             activeMode={activeMode}
             onModeChange={setActiveMode}
             language={language}
-            onDetectedLanguageChange={handleDetectedLanguageChange}
             sttProvider={sttProvider}
             isLiveSession={isLiveSession}
             phase={phase}

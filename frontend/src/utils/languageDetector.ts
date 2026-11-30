@@ -3,13 +3,9 @@ import { LanguageCode } from "../types";
 const BENGALI_RE = /[\u0980-\u09FF]/;
 const TAMIL_RE = /[\u0B80-\u0BFF]/;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
-const MARATHI_CHAR_RE = /\u0933/;
-const MARATHI_WORD_RE =
-  /(?:^|[\s,.;:!?।॥"'()\-/])(?:आहे|मला|माझे|माझी|वय|हवी|हवे|शेतकरी|कागदपत्रे)(?=$|[\s,.;:!?।॥"'()\-/])/;
 const HINGLISH_MARKER_RE =
-  /\b(?:namaste|namaskar|umar|umra|saal|chahiye|chaahiye|vidhwa|mujhe|mera|meri|mere|main|mein|hoon|hu|hun|hai|hain|aap|kya|kaise|kahan|batao|bataiye|bataye|sarkar|sarkari|yojana|yojna|kisan|madad|sahayata|garib|gareeb|ilaj|dawai|paisa|paise|mahila|buzurg|rajya|haan|nahi|shukriya|dhanyawad)\b/i;
-const MARATHI_LATIN_RE =
-  /\b(?:majhe|majhi|maza|mala|aahe|ahe|havi|have|tumhi|shetkari|vay|kagadpatre)\b/i;
+  /\b(?:namaste|namaskar|umar|umra|saal|chahiye|chaahiye|vidhwa|mujhe|mera|meri|mere|apna|apni|apne|shuru|karne|karna|liye|main|mein|hoon|hu|hun|hai|hain|aap|kya|kaise|kahan|batao|bataiye|bataye|sarkar|sarkari|yojana|yojna|kisan|madad|sahayata|garib|gareeb|ilaj|dawai|paisa|paise|mahila|buzurg|rajya|haan|nahi|shukriya|dhanyawad)\b/i;
+const HINGLISH_LOANWORD_RE = /\bpension\b/i;
 const BENGALI_LATIN_RE =
   /\b(?:nomoshkar|amar|ami|boyosh|taka|prokolpo|chai|theke|bhalo)\b/i;
 const TAMIL_LATIN_RE =
@@ -19,11 +15,12 @@ const ENGLISH_STRONG_RE =
 
 export function detectLanguageFromText(
   text: string,
-  fallback: LanguageCode = "en"
+  fallback: LanguageCode = "hi"
 ): LanguageCode {
+  const safeFallback: LanguageCode = fallback === "mr" ? "hi" : fallback;
   const cleaned = (text || "").trim();
   if (!cleaned) {
-    return fallback;
+    return safeFallback;
   }
 
   if (BENGALI_RE.test(cleaned)) {
@@ -35,14 +32,7 @@ export function detectLanguageFromText(
   }
 
   if (DEVANAGARI_RE.test(cleaned)) {
-    if (MARATHI_CHAR_RE.test(cleaned) || MARATHI_WORD_RE.test(cleaned)) {
-      return "mr";
-    }
     return "hi";
-  }
-
-  if (MARATHI_LATIN_RE.test(cleaned)) {
-    return "mr";
   }
 
   if (BENGALI_LATIN_RE.test(cleaned)) {
@@ -61,5 +51,9 @@ export function detectLanguageFromText(
     return "en";
   }
 
-  return fallback;
+  if (HINGLISH_LOANWORD_RE.test(cleaned)) {
+    return "hi";
+  }
+
+  return safeFallback;
 }

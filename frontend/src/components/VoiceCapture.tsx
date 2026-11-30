@@ -11,13 +11,11 @@ import {
 } from "lucide-react";
 import { Translations } from "../i18n";
 import { ConversationPhase, InputMode, LanguageCode, SttProvider } from "../types";
-import { detectLanguageFromText } from "../utils/languageDetector";
 
 interface VoiceCaptureProps {
   activeMode: InputMode;
   onModeChange: (mode: InputMode) => void;
   language: LanguageCode;
-  onDetectedLanguageChange: (lang: LanguageCode) => void;
   sttProvider: SttProvider;
   isLiveSession: boolean;
   phase: ConversationPhase;
@@ -35,7 +33,6 @@ interface VoiceCaptureProps {
 export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
   activeMode,
   onModeChange,
-  onDetectedLanguageChange,
   sttProvider,
   isLiveSession,
   phase,
@@ -80,7 +77,6 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
       setPendingAutoSubmit(false);
       if (trimmed && trimmed !== lastSubmittedDictationRef.current) {
         lastSubmittedDictationRef.current = trimmed;
-        onDetectedLanguageChange(detectLanguageFromText(trimmed));
         onSubmitTranscript(trimmed, "wispr");
         setDictationText("");
         lastSubmittedDictationRef.current = "";
@@ -88,7 +84,7 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
     }, 1500);
 
     return () => window.clearTimeout(timer);
-  }, [dictationText, activeMode, isLoading, onDetectedLanguageChange, onSubmitTranscript]);
+  }, [dictationText, activeMode, isLoading, onSubmitTranscript]);
 
   const handleManualDictationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +96,6 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
     setLocalError(null);
     setPendingAutoSubmit(false);
     lastSubmittedDictationRef.current = trimmed;
-    onDetectedLanguageChange(detectLanguageFromText(trimmed));
     onSubmitTranscript(trimmed, "wispr");
     setDictationText("");
     lastSubmittedDictationRef.current = "";
@@ -108,9 +103,6 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
 
   const handleDemoClick = (transcript: string) => {
     setLocalError(null);
-    if (activeMode === "wispr") {
-      onDetectedLanguageChange(detectLanguageFromText(transcript));
-    }
     onSubmitTranscript(transcript, "demo");
   };
 
@@ -175,9 +167,6 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
               onEndLiveConversation();
             }
             onModeChange("wispr");
-            if (dictationText.trim()) {
-              onDetectedLanguageChange(detectLanguageFromText(dictationText));
-            }
           }}
           className={`min-h-[48px] px-3 py-2 rounded-lg text-base font-bold flex items-center justify-center gap-2 transition-all ${
             activeMode === "wispr"
@@ -267,11 +256,7 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
             ref={textareaRef}
             value={dictationText}
             onChange={(e) => {
-              const value = e.target.value;
-              setDictationText(value);
-              if (value.trim()) {
-                onDetectedLanguageChange(detectLanguageFromText(value));
-              }
+              setDictationText(e.target.value);
             }}
             rows={4}
             placeholder={t.wisprTextareaPlaceholder}

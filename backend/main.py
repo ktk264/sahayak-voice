@@ -64,7 +64,7 @@ class ChatTurn(BaseModel):
 class AnalyzeRequest(BaseModel):
     session_id: Optional[str] = None
     transcript: str = ""
-    language: Optional[str] = "auto"
+    language: Optional[str] = "hi"
     stt_language: Optional[str] = None
     current_profile: Optional[UserProfile] = None
     history: list[ChatTurn] = Field(default_factory=list)
@@ -237,7 +237,7 @@ def search_schemes_tool(payload: SchemeSearchToolRequest) -> dict[str, Any]:
 
 
 @app.get("/api/greeting")
-def get_greeting(language: str = "en", session_id: Optional[str] = None) -> dict[str, Any]:
+def get_greeting(language: str = "hi", session_id: Optional[str] = None) -> dict[str, Any]:
     """Return the natural startup greeting and seed session memory if session_id is provided."""
     lang = nlp_extractor.normalize_language(language)
     greeting = conversation_engine.get_greeting(lang)
@@ -254,6 +254,8 @@ def get_greeting(language: str = "en", session_id: Optional[str] = None) -> dict
                 facts=existing["facts"],
                 last_asked_slot="need",
             )
+        else:
+            session_memory.update_session_language(session_id, lang)
     return {
         "greeting": greeting,
         "language": lang,

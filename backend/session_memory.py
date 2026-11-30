@@ -118,6 +118,22 @@ def save_session(
         conn.close()
 
 
+def update_session_language(session_id: str, language: str) -> None:
+    """Explicitly overwrite persisted language for an existing session."""
+    if not session_id:
+        return
+    init_sessions_table()
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE conversation_sessions SET language = ?, updated_at = ? WHERE session_id = ?",
+                (language, time.time(), session_id),
+            )
+    finally:
+        conn.close()
+
+
 def clear_session(session_id: str) -> None:
     """Delete a conversation session (used on Start Over)."""
     if not session_id:
