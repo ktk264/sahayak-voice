@@ -254,9 +254,9 @@ async def synthesize_speech(
         },
     }
 
-    # eleven_flash_v2_5 supports language_code hint for crisp multilingual pronunciation
-    base_lang = (language or "en").strip().lower().split("-")[0]
-    if base_lang in {"en", "hi", "ta"} and "flash" in model_id:
+    # Pass language_code hint for supported Indian languages so eleven_flash_v2_5 speaks natively
+    base_lang = (language or "en").strip().lower().split("-")[0].split("_")[0]
+    if base_lang in {"en", "hi", "mr", "bn", "ta"}:
         body["language_code"] = base_lang
 
     try:

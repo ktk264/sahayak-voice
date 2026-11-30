@@ -243,7 +243,8 @@ def get_greeting(language: str = "en", session_id: Optional[str] = None) -> dict
     greeting = conversation_engine.get_greeting(lang)
     if session_id:
         existing = session_memory.get_session(session_id)
-        if not existing["messages"]:
+        has_user_turns = any(m.get("role") == "user" for m in existing["messages"])
+        if not existing["messages"] or not has_user_turns:
             session_memory.save_session(
                 session_id,
                 language=lang,

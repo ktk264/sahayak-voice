@@ -344,9 +344,10 @@ _MARATHI_WORD_RE = re.compile(
     r"(?:^|[\s,.;:!?।॥\"'()\-/])(?:आहे|मला|माझे|माझी|वय|हवी|हवे|शेतकरी|कागदपत्रे)(?=$|[\s,.;:!?।॥\"'()\-/])"
 )
 _HINGLISH_MARKER_RE = re.compile(
-    r"\b(?:namaste|namaskar|umar|umra|saal|chahiye|chaahiye|vidhwa|mujhe|mera|meri|mere|main|mein|hoon|hu|hun|hai|hain|aap|kya|kaise|kahan|batao|bataiye|bataye|sarkar|sarkari|yojana|yojna|kisan|madad|sahayata|garib|gareeb|ilaj|dawai|paisa|paise|mahila|buzurg|rajya|haan|nahi|shukriya|dhanyawad)\b",
+    r"\b(?:namaste|namaskar|umar|umra|saal|chahiye|chaahiye|vidhwa|mujhe|mera|meri|mere|apna|apni|apne|shuru|karne|karna|liye|main|mein|hoon|hu|hun|hai|hain|aap|kya|kaise|kahan|batao|bataiye|bataye|sarkar|sarkari|yojana|yojna|kisan|madad|sahayata|garib|gareeb|ilaj|dawai|paisa|paise|mahila|buzurg|rajya|haan|nahi|shukriya|dhanyawad)\b",
     re.IGNORECASE,
 )
+_HINGLISH_LOANWORD_RE = re.compile(r"\bpension\b", re.IGNORECASE)
 _MARATHI_LATIN_RE = re.compile(
     r"\b(?:majhe|majhi|maza|mala|aahe|ahe|havi|have|tumhi|shetkari|vay|kagadpatre)\b",
     re.IGNORECASE,
@@ -399,6 +400,9 @@ def detect_language_from_text(text: str, fallback: str = "en") -> str:
 
     if _ENGLISH_STRONG_RE.search(cleaned):
         return "en"
+
+    if _HINGLISH_LOANWORD_RE.search(cleaned):
+        return "hi"
 
     return normalize_language(fallback)
 

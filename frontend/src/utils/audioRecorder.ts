@@ -27,6 +27,28 @@ let activeAudioEl: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
 let activeTtsAbort: AbortController | null = null;
 
+const LANGUAGE_LOCALE_MAP: Record<LanguageCode, string> = {
+  en: "en-IN",
+  hi: "hi-IN",
+  mr: "mr-IN",
+  bn: "bn-IN",
+  ta: "ta-IN",
+};
+
+function resolveBcp47Locale(languageOrLocale: string): string {
+  const cleaned = (languageOrLocale || "en").trim();
+  const base = cleaned.toLowerCase().split("-")[0].split("_")[0] as LanguageCode;
+  if (base in LANGUAGE_LOCALE_MAP) {
+    return LANGUAGE_LOCALE_MAP[base];
+  }
+  return cleaned || "en-IN";
+}
+
+// Warm up browser voice list early so speechSynthesis.getVoices() is populated when needed
+if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  window.speechSynthesis.getVoices();
+}
+
 /**
  * Downsamples Float32 PCM audio from sourceSampleRate to 16000 Hz mono Int16 WAV base64.
  */
@@ -230,11 +252,11 @@ export async function transcribeAudioEndpoint(
 }
 
 /**
- * Speaks text using browser SpeechSynthesis as fallback.
+ * Speaks text using browser SpeechSynthesis in the mapped BCP-47 Indian locale.
  */
 export function speakWithBrowserTts(
   text: string,
-  locale: string,
+  languageOrLocale: string,
   onStart?: () => void,
   onEnd?: () => void
 ): boolean {
@@ -245,15 +267,17 @@ export function speakWithBrowserTts(
 
   try {
     window.speechSynthesis.cancel();
+    const resolvedLocale = resolveBcp47Locale(languageOrLocale);
+    const langPrefix = resolvedLocale.split("-")[0].toLowerCase();
+
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = locale;
+    utterance.lang = resolvedLocale;
     utterance.rate = 0.96;
     utterance.pitch = 1.0;
 
     const voices = window.speechSynthesis.getVoices();
-    const langPrefix = locale.split("-")[0].toLowerCase();
     const exactVoice =
-      voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase() === resolvedLocale.toLowerCase()) ||
       voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
     if (exactVoice) {
       utterance.voice = exactVoice;
@@ -279,9 +303,11 @@ export function speakWithBrowserTts(
   }
 }
 
+export const speakText = speakWithBrowserTts;
+
 /**
  * Speaks text naturally: uses ElevenLabs TTS (/api/tts) when configured,
- * falling back seamlessly to browser SpeechSynthesis.
+ * falling back seamlessly to browser SpeechSynthesis in the exact BCP-47 locale.
  */
 export async function speakNatural(
   text: string,
@@ -297,6 +323,7 @@ export async function speakNatural(
     return;
   }
 
+  const resolvedLocale = LANGUAGE_LOCALE_MAP[language] || resolveBcp47Locale(locale);
   stopSpeaking();
 
   if (ttsProvider === "elevenlabs") {
@@ -348,7 +375,7 @@ export async function speakNatural(
               URL.revokeObjectURL(url);
               activeAudioEl = null;
               activeAudioUrl = null;
-              speakWithBrowserTts(cleaned, locale, onStart, onEnd);
+              speakWithBrowserTts(cleaned, resolvedLocale, onStart, onEnd);
               resolve();
             }
           });
@@ -368,7 +395,7 @@ export async function speakNatural(
     }
   }
 
-  speakWithBrowserTts(cleaned, locale, onStart, onEnd);
+  speakWithBrowserTts(cleaned, resolvedLocale, onStart, onEnd);
 }
 
 export function stopSpeaking(): void {

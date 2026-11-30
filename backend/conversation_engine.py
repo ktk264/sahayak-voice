@@ -500,6 +500,11 @@ def _resolve_turn_language(
 ) -> str:
     """Resolve the conversation language cleanly across turns without snapping back to English."""
     raw_req = (requested_language or "").strip().lower()
+    if raw_req and raw_req != "auto":
+        explicit = nlp_extractor.normalize_language(raw_req)
+        if explicit != "en":
+            return explicit
+
     prev_lang = (
         nlp_extractor.normalize_language(raw_req)
         if raw_req and raw_req != "auto"
@@ -711,13 +716,22 @@ async def process_conversation_turn(
             schemes = db.search_schemes(merged_profile, limit=5)
 
         reply = str(llm_result["reply"]).strip()
-        llm_lang = llm_result.get("detected_language")
-        if llm_lang in nlp_extractor.SUPPORTED_LANGUAGES:
-            resolved_language = llm_lang
+        raw_req_lang = (language or "").strip().lower()
+        explicit_lang = (
+            nlp_extractor.normalize_language(raw_req_lang)
+            if raw_req_lang and raw_req_lang != "auto"
+            else None
+        )
+        if explicit_lang and explicit_lang != "en":
+            resolved_language = explicit_lang
         else:
-            resolved_language = nlp_extractor.detect_language_from_text(
-                reply, fallback=resolved_language
-            )
+            llm_lang = llm_result.get("detected_language")
+            if llm_lang in nlp_extractor.SUPPORTED_LANGUAGES:
+                resolved_language = llm_lang
+            else:
+                resolved_language = nlp_extractor.detect_language_from_text(
+                    reply, fallback=resolved_language
+                )
 
         new_facts = list(stored_facts)
         for fact in llm_result.get("remembered_facts") or []:
