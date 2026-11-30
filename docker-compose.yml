@@ -6,6 +6,11 @@ services:
     environment:
       - WISPR_FLOW_API_KEY=${WISPR_FLOW_API_KEY:-}
       - WISPR_FLOW_API_URL=${WISPR_FLOW_API_URL:-https://platform-api.wisprflow.ai/api/v1/dash/api}
+      - ELEVENLABS_API_KEY=${ELEVENLABS_API_KEY:-}
+      - ELEVENLABS_AGENT_ID=${ELEVENLABS_AGENT_ID:-}
+      - ELEVENLABS_VOICE_ID=${ELEVENLABS_VOICE_ID:-EXAVITQu4vr4xnSDxMaL}
+      - ELEVENLABS_STT_MODEL=${ELEVENLABS_STT_MODEL:-scribe_v1}
+      - ELEVENLABS_TTS_MODEL=${ELEVENLABS_TTS_MODEL:-eleven_flash_v2_5}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - PORT=3000
     restart: unless-stopped
