@@ -51,9 +51,9 @@ _SPOKEN_AGE_WORDS: dict[str, int] = {
 
 # Age regexes applied after digit normalization
 _AGE_PATTERNS: list[re.Pattern[str]] = [
-    # "68 years", "68 yrs", "68 saal", "68 varsh", "68 वर्ष", "68 साल", "68 বছর", "68 வயது"
+    # "68 years", "68-year-old", "68 yrs", "68 saal", "68 varsh", "68 वर्ष", "68 साल", "68 বছর", "68 வயது"
     re.compile(
-        r"\b(\d{1,3})\s*(?:years?\s*old|years?|yrs?|y/o|saal|sal|varsh|varshe|varsha|bochor|vayasu|vayadhu|साल|वर्ष|वर्षे|वर्षीय|বছর|வயது)\b",
+        r"\b(\d{1,3})[\s\-]*(?:years?[\s\-]*old|years?|yrs?|y/o|saal|sal|varsh|varshe|varsha|bochor|vayasu|vayadhu|साल|वर्ष|वर्षे|वर्षीय|বছর|வயது)\b",
         re.IGNORECASE,
     ),
     # "age 68", "umar 68", "umra 68", "vay 68", "boyosh 68", "उम्र 68", "वय 68", "বয়স 68", "வயது 68"
@@ -344,16 +344,35 @@ _MARATHI_WORD_RE = re.compile(
     r"(?:^|[\s,.;:!?।॥\"'()\-/])(?:आहे|मला|माझे|माझी|वय|हवी|हवे|शेतकरी|कागदपत्रे)(?=$|[\s,.;:!?।॥\"'()\-/])"
 )
 _HINGLISH_MARKER_RE = re.compile(
-    r"\b(?:umar|saal|chahiye|vidhwa|mujhe|hoon|hai|yojana|kisan|madad)\b",
+    r"\b(?:namaste|namaskar|umar|umra|saal|chahiye|chaahiye|vidhwa|mujhe|mera|meri|mere|main|mein|hoon|hu|hun|hai|hain|aap|kya|kaise|kahan|batao|bataiye|bataye|sarkar|sarkari|yojana|yojna|kisan|madad|sahayata|garib|gareeb|ilaj|dawai|paisa|paise|mahila|buzurg|rajya|haan|nahi|shukriya|dhanyawad)\b",
+    re.IGNORECASE,
+)
+_MARATHI_LATIN_RE = re.compile(
+    r"\b(?:majhe|majhi|maza|mala|aahe|ahe|havi|have|tumhi|shetkari|vay|kagadpatre)\b",
+    re.IGNORECASE,
+)
+_BENGALI_LATIN_RE = re.compile(
+    r"\b(?:nomoshkar|amar|ami|boyosh|taka|prokolpo|chai|theke|bhalo)\b",
+    re.IGNORECASE,
+)
+_TAMIL_LATIN_RE = re.compile(
+    r"\b(?:vanakkam|naan|enaku|enakku|vayasu|vayadhu|vendum|thittam|irukiren)\b",
+    re.IGNORECASE,
+)
+_ENGLISH_STRONG_RE = re.compile(
+    r"\b(?:the|is|am|are|my|please|need|want|looking|help|scheme|schemes|years|old|from|live|living|what|which|documents|benefits|hello|thank)\b",
     re.IGNORECASE,
 )
 
 
-def detect_language_from_text(text: str) -> str:
-    """Detect language code ('bn', 'ta', 'mr', 'hi', or 'en') from Unicode ranges and markers."""
+def detect_language_from_text(text: str, fallback: str = "en") -> str:
+    """Detect language code ('bn', 'ta', 'mr', 'hi', or 'en') from Unicode ranges and markers.
+
+    Preserves `fallback` when the utterance is language-neutral (e.g. '68' or 'Maharashtra').
+    """
     cleaned = (text or "").strip()
     if not cleaned:
-        return "en"
+        return normalize_language(fallback)
 
     if _BENGALI_RE.search(cleaned):
         return "bn"
@@ -366,10 +385,22 @@ def detect_language_from_text(text: str) -> str:
             return "mr"
         return "hi"
 
+    if _MARATHI_LATIN_RE.search(cleaned):
+        return "mr"
+
+    if _BENGALI_LATIN_RE.search(cleaned):
+        return "bn"
+
+    if _TAMIL_LATIN_RE.search(cleaned):
+        return "ta"
+
     if _HINGLISH_MARKER_RE.search(cleaned):
         return "hi"
 
-    return "en"
+    if _ENGLISH_STRONG_RE.search(cleaned):
+        return "en"
+
+    return normalize_language(fallback)
 
 
 def _contains_term(text_lower: str, term: str) -> bool:
@@ -389,7 +420,7 @@ def extract_age(transcript: str) -> int | None:
             if 1 <= age_val <= 115:
                 return age_val
 
-    lower = normalized.lower()
+    lower = normalized.lower().replace("-", " ")
     for word, age_val in sorted(_SPOKEN_AGE_WORDS.items(), key=lambda x: len(x[0]), reverse=True):
         if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", lower):
             return age_val
