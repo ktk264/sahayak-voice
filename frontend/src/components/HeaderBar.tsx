@@ -1,13 +1,15 @@
 import React from "react";
-import { Volume2, VolumeX, Radio, Sparkles } from "lucide-react";
+import { Volume2, VolumeX, Radio, Sparkles, AudioWaveform } from "lucide-react";
 import { LANGUAGE_OPTIONS, Translations } from "../i18n";
-import { InputMode, LanguageCode, WisprMode } from "../types";
+import { InputMode, LanguageCode, SttProvider, TtsProvider, VoiceEngine } from "../types";
 
 interface HeaderBarProps {
   activeMode: InputMode;
   language: LanguageCode;
   onSelectLanguage: (lang: LanguageCode) => void;
-  wisprMode: WisprMode;
+  voiceEngine: VoiceEngine;
+  sttProvider: SttProvider;
+  ttsProvider: TtsProvider;
   isMuted: boolean;
   onToggleMute: () => void;
   t: Translations;
@@ -17,13 +19,44 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   activeMode,
   language,
   onSelectLanguage,
-  wisprMode,
+  voiceEngine,
+  sttProvider,
+  ttsProvider,
   isMuted,
   onToggleMute,
   t,
 }) => {
   const currentLangLabel =
     LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.nativeLabel ?? "English";
+
+  const badgeConfig =
+    voiceEngine === "wispr" || sttProvider === "wispr"
+      ? {
+          style: "bg-emerald-500/20 border-emerald-400/50 text-emerald-200",
+          icon: <Sparkles className="w-3.5 h-3.5 text-emerald-300" />,
+          label:
+            ttsProvider === "elevenlabs"
+              ? "Wispr Flow STT + ElevenLabs Voice"
+              : t.wisprApiBadge,
+        }
+      : voiceEngine === "elevenlabs_agent"
+      ? {
+          style: "bg-sky-500/20 border-sky-300/50 text-sky-100",
+          icon: <AudioWaveform className="w-3.5 h-3.5 text-sky-300" />,
+          label: "ElevenLabs AI Agent (Wispr Priority Ready)",
+        }
+      : sttProvider === "elevenlabs"
+      ? {
+          style: "bg-sky-500/20 border-sky-300/50 text-sky-100",
+          icon: <AudioWaveform className="w-3.5 h-3.5 text-sky-300" />,
+          label: "ElevenLabs Live Voice (Wispr Priority Ready)",
+        }
+      : {
+          style: "bg-amber-500/15 border-amber-300/40 text-amber-100",
+          icon: <Radio className="w-3.5 h-3.5 text-amber-300" />,
+          label: t.localVoiceBadge,
+        };
+
   return (
     <header className="bg-[#0F2942] text-white px-4 pt-4 pb-3 rounded-b-2xl shadow-md">
       <div className="flex items-start justify-between gap-2">
@@ -59,25 +92,17 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </button>
       </div>
 
-      {/* Honest voice engine status pill */}
-      <div className="mt-2.5 flex items-center gap-2">
+      {/* Honest voice engine priority status pill */}
+      <div className="mt-2.5 flex items-center gap-2 flex-wrap">
         <span
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
-            wisprMode === "api"
-              ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
-              : "bg-amber-500/15 border-amber-300/40 text-amber-100"
-          }`}
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${badgeConfig.style}`}
         >
-          {wisprMode === "api" ? (
-            <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-          ) : (
-            <Radio className="w-3.5 h-3.5 text-amber-300" />
-          )}
-          {wisprMode === "api" ? t.wisprApiBadge : t.localVoiceBadge}
+          {badgeConfig.icon}
+          <span>{badgeConfig.label}</span>
         </span>
       </div>
 
-      {/* Language mode indicator: auto-detection badge in Wispr mode, manual pills in Mic mode */}
+      {/* Language mode indicator: auto-detection badge in Wispr mode, manual pills in Live Mic mode */}
       {activeMode === "wispr" ? (
         <div
           aria-label="Automatic language detection"
