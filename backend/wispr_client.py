@@ -16,6 +16,26 @@ _PLACEHOLDER_VALUES = {
     "null",
 }
 
+INDIAN_CIVIC_DICTIONARY: list[str] = [
+    "Ayushman Bharat",
+    "PM-JAY",
+    "PM Kisan",
+    "Vidhwa Pension",
+    "Vridha Pension",
+    "Indira Gandhi National Old Age Pension",
+    "Aadhaar",
+    "Ration Card",
+    "BPL",
+    "Divyang",
+    "Pradhan Mantri Awas Yojana",
+    "myScheme",
+    "EWS",
+    "OBC",
+    "SC",
+    "ST",
+    "Sahayak",
+]
+
 
 def get_wispr_api_key() -> str:
     """Safely read WISPR_FLOW_API_KEY without requiring a .env file."""
@@ -55,9 +75,16 @@ async def transcribe_with_wispr(audio_base64: str, language: str = "en") -> dict
         }
 
     lang_code = (language or "en").strip().lower().split("-")[0].split("_")[0] or "en"
-    payload = {
+    payload: dict[str, Any] = {
         "audio": cleaned_audio,
-        "language": [lang_code],
+        "language": [lang_code] if lang_code != "auto" else ["en", "hi", "mr", "bn", "ta"],
+        "context": {
+            "app": {
+                "name": "Sahayak Voice",
+                "type": "other",
+            },
+            "dictionary_context": INDIAN_CIVIC_DICTIONARY,
+        },
     }
     headers = {
         "Authorization": f"Bearer {get_wispr_api_key()}",
