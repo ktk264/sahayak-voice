@@ -1,9 +1,10 @@
 import React from "react";
 import { Volume2, VolumeX, Radio, Sparkles } from "lucide-react";
 import { LANGUAGE_OPTIONS, Translations } from "../i18n";
-import { LanguageCode, WisprMode } from "../types";
+import { InputMode, LanguageCode, WisprMode } from "../types";
 
 interface HeaderBarProps {
+  activeMode: InputMode;
   language: LanguageCode;
   onSelectLanguage: (lang: LanguageCode) => void;
   wisprMode: WisprMode;
@@ -13,6 +14,7 @@ interface HeaderBarProps {
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
+  activeMode,
   language,
   onSelectLanguage,
   wisprMode,
@@ -20,6 +22,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onToggleMute,
   t,
 }) => {
+  const currentLangLabel =
+    LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.nativeLabel ?? "English";
   return (
     <header className="bg-[#0F2942] text-white px-4 pt-4 pb-3 rounded-b-2xl shadow-md">
       <div className="flex items-start justify-between gap-2">
@@ -73,29 +77,44 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </span>
       </div>
 
-      {/* Horizontal scrollable language selector pills */}
-      <nav
-        aria-label="Language selection"
-        className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
-      >
-        {LANGUAGE_OPTIONS.map((opt) => {
-          const active = language === opt.code;
-          return (
-            <button
-              key={opt.code}
-              type="button"
-              onClick={() => onSelectLanguage(opt.code)}
-              className={`shrink-0 min-h-[44px] px-4 py-2 rounded-full text-base font-semibold transition-all border ${
-                active
-                  ? "bg-[#D97706] border-amber-300 text-white shadow-sm"
-                  : "bg-[#1A3B5C] border-slate-600/70 text-slate-100 hover:bg-[#234B73]"
-              }`}
-            >
-              {opt.nativeLabel}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Language mode indicator: auto-detection badge in Wispr mode, manual pills in Mic mode */}
+      {activeMode === "wispr" ? (
+        <div
+          aria-label="Automatic language detection"
+          className="mt-3 flex items-center gap-2 flex-wrap pb-1"
+        >
+          <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-full text-sm font-semibold bg-emerald-500/20 border border-emerald-400/50 text-emerald-100">
+            <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
+            <span>Auto-Language (Wispr Flow)</span>
+          </span>
+          <span className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-full text-sm font-bold bg-[#D97706] border border-amber-300 text-white shadow-sm">
+            Detected: {currentLangLabel}
+          </span>
+        </div>
+      ) : (
+        <nav
+          aria-label="Language selection"
+          className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+        >
+          {LANGUAGE_OPTIONS.map((opt) => {
+            const active = language === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => onSelectLanguage(opt.code)}
+                className={`shrink-0 min-h-[44px] px-4 py-2 rounded-full text-base font-semibold transition-all border ${
+                  active
+                    ? "bg-[#D97706] border-amber-300 text-white shadow-sm"
+                    : "bg-[#1A3B5C] border-slate-600/70 text-slate-100 hover:bg-[#234B73]"
+                }`}
+              >
+                {opt.nativeLabel}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </header>
   );
 };

@@ -1,5 +1,7 @@
 export type LanguageCode = "en" | "hi" | "mr" | "bn" | "ta";
 
+export type InputMode = "mic" | "wispr";
+
 export type WisprMode = "api" | "key_not_set";
 
 export interface SupportedLanguage {
@@ -40,6 +42,7 @@ export interface AnalyzeResponse {
   follow_up_question: string | null;
   schemes: SchemeItem[];
   spoken_summary: string;
+  detected_language?: LanguageCode;
 }
 
 export interface TranscribeResponse {

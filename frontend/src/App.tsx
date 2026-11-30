@@ -8,12 +8,14 @@ import { LANGUAGE_LOCALES, TRANSLATIONS } from "./i18n";
 import {
   AnalyzeResponse,
   ConfigResponse,
+  InputMode,
   LanguageCode,
   SchemeItem,
   UserProfile,
   WisprMode,
 } from "./types";
 import { speakText, stopSpeaking } from "./utils/audioRecorder";
+import { detectLanguageFromText } from "./utils/languageDetector";
 
 const EMPTY_PROFILE: UserProfile = {
   age: null,
@@ -24,6 +26,7 @@ const EMPTY_PROFILE: UserProfile = {
 };
 
 export const App: React.FC = () => {
+  const [activeMode, setActiveMode] = useState<InputMode>("mic");
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [wisprMode, setWisprMode] = useState<WisprMode>("key_not_set");
   const [isMuted, setIsMuted] = useState(false);
@@ -78,7 +81,8 @@ export const App: React.FC = () => {
   const runAnalyze = useCallback(
     async (
       transcriptText: string,
-      targetLang: LanguageCode,
+      requestLang: LanguageCode | "auto",
+      fallbackUiLang: LanguageCode,
       currentProfile: UserProfile,
       autoSpeak = true
     ) => {
@@ -91,7 +95,7 @@ export const App: React.FC = () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             transcript: transcriptText,
-            language: targetLang,
+            language: requestLang,
             current_profile: currentProfile,
           }),
         });
@@ -101,6 +105,9 @@ export const App: React.FC = () => {
         }
 
         const data = (await response.json()) as AnalyzeResponse;
+        const resolvedLang: LanguageCode = data.detected_language ?? fallbackUiLang;
+
+        setLanguage(resolvedLang);
         setProfile(data.profile);
         setFollowUpQuestion(data.follow_up_question);
         setSpokenSummary(data.spoken_summary);
@@ -108,10 +115,10 @@ export const App: React.FC = () => {
 
         const utterance = (data.spoken_summary || data.follow_up_question || "").trim();
         if (autoSpeak && utterance) {
-          triggerSpeech(utterance, targetLang);
+          triggerSpeech(utterance, resolvedLang);
         }
       } catch {
-        setError(TRANSLATIONS[targetLang].errorGeneric);
+        setError(TRANSLATIONS[fallbackUiLang].errorGeneric);
       } finally {
         setIsLoading(false);
       }
@@ -119,14 +126,25 @@ export const App: React.FC = () => {
     [triggerSpeech]
   );
 
+  const handleDetectedLanguageChange = useCallback((detectedLang: LanguageCode) => {
+    setLanguage((prev) => (prev === detectedLang ? prev : detectedLang));
+  }, []);
+
   const handleSubmitTranscript = useCallback(
     (transcriptText: string) => {
       const cleaned = transcriptText.trim();
       if (!cleaned) return;
       setLastTranscript(cleaned);
-      void runAnalyze(cleaned, language, profile, true);
+
+      if (activeMode === "wispr") {
+        const detectedLang = detectLanguageFromText(cleaned);
+        setLanguage(detectedLang);
+        void runAnalyze(cleaned, "auto", detectedLang, profile, true);
+      } else {
+        void runAnalyze(cleaned, language, language, profile, true);
+      }
     },
-    [language, profile, runAnalyze]
+    [activeMode, language, profile, runAnalyze]
   );
 
   const handleSelectLanguage = (newLang: LanguageCode) => {
@@ -142,7 +160,7 @@ export const App: React.FC = () => {
       profile.keywords.length > 0;
 
     if (hasActiveProfile) {
-      void runAnalyze("", newLang, profile, false);
+      void runAnalyze("", newLang, newLang, profile, false);
     }
   };
 
@@ -177,7 +195,7 @@ export const App: React.FC = () => {
     }
 
     setProfile(updated);
-    void runAnalyze("", language, updated, false);
+    void runAnalyze("", language, language, updated, false);
   };
 
   const handleReset = () => {
@@ -236,6 +254,7 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-[#EFECE6] flex justify-center">
       <div className="w-full max-w-md min-h-screen bg-[#FAF9F6] shadow-xl flex flex-col">
         <HeaderBar
+          activeMode={activeMode}
           language={language}
           onSelectLanguage={handleSelectLanguage}
           wisprMode={wisprMode}
@@ -246,7 +265,10 @@ export const App: React.FC = () => {
 
         <main className="flex-1 px-4 pb-6">
           <VoiceCapture
+            activeMode={activeMode}
+            onModeChange={setActiveMode}
             language={language}
+            onDetectedLanguageChange={handleDetectedLanguageChange}
             wisprMode={wisprMode}
             isLoading={isLoading}
             onSubmitTranscript={handleSubmitTranscript}

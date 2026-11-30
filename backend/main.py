@@ -31,7 +31,7 @@ class UserProfile(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     transcript: str = ""
-    language: str = "en"
+    language: Optional[str] = "en"
     current_profile: Optional[UserProfile] = None
 
 
@@ -95,18 +95,25 @@ def get_config() -> dict[str, Any]:
 @app.post("/api/analyze")
 def analyze_transcript(payload: AnalyzeRequest) -> dict[str, Any]:
     """Extract slots, merge profile, search SQLite FTS5, and return top 5 grounded schemes."""
-    lang = nlp_extractor.normalize_language(payload.language)
+    raw_lang = (payload.language or "").strip().lower()
+    if not raw_lang or raw_lang == "auto":
+        resolved_language = nlp_extractor.detect_language_from_text(payload.transcript)
+    else:
+        resolved_language = nlp_extractor.normalize_language(payload.language)
+
     extracted = nlp_extractor.extract_slots(payload.transcript)
     current = payload.current_profile.model_dump() if payload.current_profile else None
     merged_profile = nlp_extractor.merge_profiles(current, extracted)
 
-    follow_up_question = nlp_extractor.get_follow_up_question(merged_profile, lang)
+    follow_up_question = nlp_extractor.get_follow_up_question(
+        merged_profile, resolved_language
+    )
     schemes = db.search_schemes(merged_profile, limit=5)
     spoken_summary = nlp_extractor.build_spoken_summary(
         merged_profile,
         schemes,
         follow_up_question,
-        lang,
+        resolved_language,
     )
 
     return {
@@ -114,6 +121,7 @@ def analyze_transcript(payload: AnalyzeRequest) -> dict[str, Any]:
         "follow_up_question": follow_up_question,
         "schemes": schemes,
         "spoken_summary": spoken_summary,
+        "detected_language": resolved_language,
     }
 
 

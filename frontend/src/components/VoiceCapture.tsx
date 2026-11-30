@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Mic, Square, Keyboard, Sparkles, Loader2, Send } from "lucide-react";
 import { LANGUAGE_LOCALES, Translations } from "../i18n";
-import { LanguageCode, SpeechRecognitionLike, WisprMode } from "../types";
+import { InputMode, LanguageCode, SpeechRecognitionLike, WisprMode } from "../types";
 import {
   startWav16kRecording,
   transcribeWithWisprEndpoint,
   WavRecordingSession,
 } from "../utils/audioRecorder";
-
-type CaptureTab = "voice" | "dictation";
+import { detectLanguageFromText } from "../utils/languageDetector";
 
 interface VoiceCaptureProps {
+  activeMode: InputMode;
+  onModeChange: (mode: InputMode) => void;
   language: LanguageCode;
+  onDetectedLanguageChange: (lang: LanguageCode) => void;
   wisprMode: WisprMode;
   isLoading: boolean;
   onSubmitTranscript: (transcript: string) => void;
@@ -19,13 +21,15 @@ interface VoiceCaptureProps {
 }
 
 export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
+  activeMode,
+  onModeChange,
   language,
+  onDetectedLanguageChange,
   wisprMode,
   isLoading,
   onSubmitTranscript,
   t,
 }) => {
-  const [activeTab, setActiveTab] = useState<CaptureTab>("voice");
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [interimText, setInterimText] = useState("");
@@ -55,14 +59,17 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
 
   // Auto-focus textarea when switching to Wispr Flow Dictation tab
   useEffect(() => {
-    if (activeTab === "dictation") {
+    if (activeMode === "wispr") {
       textareaRef.current?.focus();
     }
-  }, [activeTab]);
+  }, [activeMode]);
 
   // 1.5s pause auto-submit for Wispr Flow Dictation
   useEffect(() => {
-    if (activeTab !== "dictation") return;
+    if (activeMode !== "wispr") {
+      setPendingAutoSubmit(false);
+      return;
+    }
     const trimmed = dictationText.trim();
     if (!trimmed || trimmed === lastSubmittedDictationRef.current || isLoading) {
       setPendingAutoSubmit(false);
@@ -74,12 +81,13 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
       setPendingAutoSubmit(false);
       if (trimmed && trimmed !== lastSubmittedDictationRef.current) {
         lastSubmittedDictationRef.current = trimmed;
+        onDetectedLanguageChange(detectLanguageFromText(trimmed));
         onSubmitTranscript(trimmed);
       }
     }, 1500);
 
     return () => window.clearTimeout(timer);
-  }, [dictationText, activeTab, isLoading, onSubmitTranscript]);
+  }, [dictationText, activeMode, isLoading, onDetectedLanguageChange, onSubmitTranscript]);
 
   const startBrowserSpeech = () => {
     if (!SpeechRecConstructor) {
@@ -216,14 +224,16 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
     setVoiceError(null);
     setPendingAutoSubmit(false);
     lastSubmittedDictationRef.current = trimmed;
+    onDetectedLanguageChange(detectLanguageFromText(trimmed));
     onSubmitTranscript(trimmed);
   };
 
   const handleDemoClick = (transcript: string) => {
     setVoiceError(null);
-    if (activeTab === "dictation") {
+    if (activeMode === "wispr") {
       lastSubmittedDictationRef.current = transcript;
       setDictationText(transcript);
+      onDetectedLanguageChange(detectLanguageFromText(transcript));
     }
     onSubmitTranscript(transcript);
   };
@@ -239,10 +249,10 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "voice"}
-          onClick={() => setActiveTab("voice")}
+          aria-selected={activeMode === "mic"}
+          onClick={() => onModeChange("mic")}
           className={`min-h-[48px] px-3 py-2 rounded-lg text-base font-bold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "voice"
+            activeMode === "mic"
               ? "bg-[#0F2942] text-white shadow-sm"
               : "text-[#0F2942] hover:bg-stone-200/70"
           }`}
@@ -254,17 +264,20 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "dictation"}
+          aria-selected={activeMode === "wispr"}
           onClick={() => {
             if (isListening) {
               recognitionRef.current?.abort();
               wavSessionRef.current?.cancel();
               setIsListening(false);
             }
-            setActiveTab("dictation");
+            onModeChange("wispr");
+            if (dictationText.trim()) {
+              onDetectedLanguageChange(detectLanguageFromText(dictationText));
+            }
           }}
           className={`min-h-[48px] px-3 py-2 rounded-lg text-base font-bold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "dictation"
+            activeMode === "wispr"
               ? "bg-[#0F2942] text-white shadow-sm"
               : "text-[#0F2942] hover:bg-stone-200/70"
           }`}
@@ -275,7 +288,7 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
       </div>
 
       {/* Tab 1: Giant Tap & Speak Microphone */}
-      {activeTab === "voice" && (
+      {activeMode === "mic" && (
         <div className="pt-6 pb-2 flex flex-col items-center text-center">
           <button
             type="button"
@@ -329,7 +342,7 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
       )}
 
       {/* Tab 2: Wispr Flow Dictation */}
-      {activeTab === "dictation" && (
+      {activeMode === "wispr" && (
         <form onSubmit={handleManualDictationSubmit} className="pt-4">
           <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3 mb-3 flex items-start gap-2.5">
             <Sparkles className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
@@ -341,7 +354,13 @@ export const VoiceCapture: React.FC<VoiceCaptureProps> = ({
           <textarea
             ref={textareaRef}
             value={dictationText}
-            onChange={(e) => setDictationText(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDictationText(value);
+              if (value.trim()) {
+                onDetectedLanguageChange(detectLanguageFromText(value));
+              }
+            }}
             rows={4}
             placeholder={t.wisprTextareaPlaceholder}
             className="w-full min-h-[128px] p-4 rounded-xl border-2 border-slate-300 bg-[#FAF9F6] text-lg text-[#0F2942] placeholder:text-slate-400 focus:border-[#D97706] focus:bg-white transition-colors"

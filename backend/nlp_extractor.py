@@ -337,6 +337,41 @@ def normalize_language(language: str | None) -> str:
     return base if base in SUPPORTED_LANGUAGES else "en"
 
 
+_BENGALI_RE = re.compile(r"[\u0980-\u09FF]")
+_TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+_MARATHI_WORD_RE = re.compile(
+    r"(?:^|[\s,.;:!?।॥\"'()\-/])(?:आहे|मला|माझे|माझी|वय|हवी|हवे|शेतकरी|कागदपत्रे)(?=$|[\s,.;:!?।॥\"'()\-/])"
+)
+_HINGLISH_MARKER_RE = re.compile(
+    r"\b(?:umar|saal|chahiye|vidhwa|mujhe|hoon|hai|yojana|kisan|madad)\b",
+    re.IGNORECASE,
+)
+
+
+def detect_language_from_text(text: str) -> str:
+    """Detect language code ('bn', 'ta', 'mr', 'hi', or 'en') from Unicode ranges and markers."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return "en"
+
+    if _BENGALI_RE.search(cleaned):
+        return "bn"
+
+    if _TAMIL_RE.search(cleaned):
+        return "ta"
+
+    if _DEVANAGARI_RE.search(cleaned):
+        if "\u0933" in cleaned or _MARATHI_WORD_RE.search(cleaned):
+            return "mr"
+        return "hi"
+
+    if _HINGLISH_MARKER_RE.search(cleaned):
+        return "hi"
+
+    return "en"
+
+
 def _contains_term(text_lower: str, term: str) -> bool:
     """Match whole word for ASCII terms, substring for Indic scripts."""
     if term.isascii():
