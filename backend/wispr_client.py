@@ -37,9 +37,19 @@ INDIAN_CIVIC_DICTIONARY: list[str] = [
 ]
 
 
+def _is_placeholder(value: str) -> bool:
+    lowered = value.strip().lower()
+    return (
+        lowered in _PLACEHOLDER_VALUES
+        or lowered.startswith("your_")
+        or lowered.startswith("optional_")
+    )
+
+
 def get_wispr_api_key() -> str:
-    """Safely read WISPR_FLOW_API_KEY without requiring a .env file."""
-    return (os.getenv("WISPR_FLOW_API_KEY") or "").strip()
+    """Safely read WISPR_FLOW_API_KEY, returning '' for unset or placeholder values."""
+    raw = (os.getenv("WISPR_FLOW_API_KEY") or "").strip()
+    return "" if _is_placeholder(raw) else raw
 
 
 def get_wispr_api_url() -> str:
@@ -50,8 +60,7 @@ def get_wispr_api_url() -> str:
 
 def is_wispr_configured() -> bool:
     """Return True only when a non-placeholder Wispr Flow API key is set."""
-    key = get_wispr_api_key()
-    return key.lower() not in _PLACEHOLDER_VALUES
+    return bool(get_wispr_api_key())
 
 
 async def transcribe_with_wispr(audio_base64: str, language: str = "en") -> dict[str, Any]:

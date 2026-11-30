@@ -93,12 +93,23 @@ _SOCIAL_CAT_MAP: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def _is_placeholder_gemini(value: str) -> bool:
+    lowered = value.strip().lower()
+    return (
+        lowered in _PLACEHOLDER_GEMINI
+        or lowered.startswith("your_")
+        or lowered.startswith("optional_")
+    )
+
+
 def get_gemini_api_key() -> str:
-    return (os.getenv("GEMINI_API_KEY") or "").strip()
+    """Safely read GEMINI_API_KEY, returning '' for unset or placeholder values."""
+    raw = (os.getenv("GEMINI_API_KEY") or "").strip()
+    return "" if _is_placeholder_gemini(raw) else raw
 
 
 def is_llm_configured() -> bool:
-    return get_gemini_api_key().lower() not in _PLACEHOLDER_GEMINI
+    return bool(get_gemini_api_key())
 
 
 def get_greeting(language: str = "en") -> str:
@@ -109,26 +120,37 @@ def get_greeting(language: str = "en") -> str:
 def _extract_extra_profile_fields(text: str, profile: dict[str, Any]) -> dict[str, Any]:
     """Extract additional eligibility cues (BPL/income, social category) deterministically."""
     updated = dict(profile)
+    kws = list(updated.get("keywords") or [])
+
+    def _add_kw(term: str) -> None:
+        clean = term.strip().lower()
+        if clean and clean not in kws:
+            kws.append(clean)
+
     if _INCOME_BPL_RE.search(text):
         updated["income_level"] = "BPL"
-        kws = list(updated.get("keywords") or [])
-        if "bpl" not in kws:
-            kws.append("bpl")
-            updated["keywords"] = kws[:12]
+        _add_kw("bpl")
 
     for cat_code, pattern in _SOCIAL_CAT_MAP:
         if pattern.search(text):
             updated["social_category"] = cat_code
+            _add_kw(cat_code)
             break
 
+    updated["keywords"] = kws[:12]
     return updated
 
 
-def _extract_contextual_age(text: str, last_asked_slot: str | None) -> int | None:
-    """When Sahayak just asked for age, accept a bare number like '68' or '६८'."""
-    if last_asked_slot not in {"age", "both"}:
+def _extract_contextual_age(
+    text: str,
+    last_asked_slot: str | None,
+    current_age: int | None = None,
+) -> int | None:
+    """Accept a bare number like '68' or '६८' when age was asked or the message is purely a number."""
+    normalized = text.translate(nlp_extractor._DIGIT_TRANSLATION).strip()
+    is_pure_number = bool(re.fullmatch(r"\d{1,3}[.!?,]?", normalized))
+    if last_asked_slot not in {"age", "both"} and not (current_age is None and is_pure_number):
         return None
-    normalized = text.translate(nlp_extractor._DIGIT_TRANSLATION)
     match = _BARE_NUMBER_RE.search(normalized)
     if match:
         val = int(match.group(1))
@@ -490,13 +512,13 @@ def _resolve_turn_language(
         else None
     )
 
-    fallback_lang = stt_lang or prev_lang
+    fallback_lang = prev_lang if prev_lang != "en" else (stt_lang or "en")
     text_lang = nlp_extractor.detect_language_from_text(text, fallback=fallback_lang)
 
     if text_lang != "en":
         return text_lang
 
-    if stt_lang and stt_lang != "en":
+    if stt_lang and stt_lang != "en" and prev_lang == "en":
         return stt_lang
 
     return text_lang
@@ -545,7 +567,7 @@ async def process_conversation_turn(
 
     extracted = nlp_extractor.extract_slots(text)
     if extracted.get("age") is None:
-        ctx_age = _extract_contextual_age(text, last_asked_slot)
+        ctx_age = _extract_contextual_age(text, last_asked_slot, base_profile.get("age"))
         if ctx_age is not None:
             extracted["age"] = ctx_age
 
@@ -637,6 +659,8 @@ async def process_conversation_turn(
             bool(merged_profile.get("state")),
             bool(merged_profile.get("gender")),
             bool(merged_profile.get("category") and merged_profile.get("category") != "general"),
+            bool(merged_profile.get("income_level")),
+            bool(merged_profile.get("social_category")),
             bool(merged_profile.get("keywords")),
         ]
     )
@@ -669,11 +693,20 @@ async def process_conversation_turn(
         profile_changed = False
         for key in ("age", "state", "gender", "category", "income_level", "social_category"):
             val = updates.get(key)
-            if val is not None and val != "" and merged_profile.get(key) != val:
-                if key == "state":
+            if val is not None and val != "":
+                if key == "age":
+                    try:
+                        age_int = int(val)
+                    except (TypeError, ValueError):
+                        continue
+                    if not (1 <= age_int <= 115):
+                        continue
+                    val = age_int
+                elif key == "state":
                     val = db.normalize_state_name(str(val)) or val
-                merged_profile[key] = val
-                profile_changed = True
+                if merged_profile.get(key) != val:
+                    merged_profile[key] = val
+                    profile_changed = True
         if profile_changed:
             schemes = db.search_schemes(merged_profile, limit=5)
 

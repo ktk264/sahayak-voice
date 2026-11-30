@@ -224,6 +224,8 @@ def search_schemes_tool(payload: SchemeSearchToolRequest) -> dict[str, Any]:
             bool(merged.get("state")),
             bool(merged.get("gender")),
             bool(merged.get("category") and merged.get("category") != "general"),
+            bool(merged.get("income_level")),
+            bool(merged.get("social_category")),
             bool(merged.get("keywords")),
         ]
     )

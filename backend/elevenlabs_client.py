@@ -41,14 +41,24 @@ _ELEVENLABS_LANG_MAP: dict[str, str] = {
 }
 
 
+def _is_placeholder(value: str) -> bool:
+    lowered = value.strip().lower()
+    return (
+        lowered in _PLACEHOLDER_VALUES
+        or lowered.startswith("your_")
+        or lowered.startswith("optional_")
+    )
+
+
 def get_elevenlabs_api_key() -> str:
-    """Safely read ELEVENLABS_API_KEY from environment."""
-    return (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    """Safely read ELEVENLABS_API_KEY, returning '' for unset or placeholder values."""
+    raw = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    return "" if _is_placeholder(raw) else raw
 
 
 def is_elevenlabs_configured() -> bool:
     """Return True only when a non-placeholder ElevenLabs API key is set."""
-    return get_elevenlabs_api_key().lower() not in _PLACEHOLDER_VALUES
+    return bool(get_elevenlabs_api_key())
 
 
 def get_elevenlabs_voice_id() -> str:
@@ -56,16 +66,14 @@ def get_elevenlabs_voice_id() -> str:
 
 
 def get_elevenlabs_agent_id() -> str:
-    """Safely read ELEVENLABS_AGENT_ID for Conversational AI Agent mode."""
-    return (os.getenv("ELEVENLABS_AGENT_ID") or "").strip()
+    """Safely read ELEVENLABS_AGENT_ID, returning '' for unset or placeholder values."""
+    raw = (os.getenv("ELEVENLABS_AGENT_ID") or "").strip()
+    return "" if _is_placeholder(raw) else raw
 
 
 def is_elevenlabs_agent_configured() -> bool:
     """Return True when both ELEVENLABS_API_KEY and ELEVENLABS_AGENT_ID are set."""
-    return (
-        is_elevenlabs_configured()
-        and get_elevenlabs_agent_id().lower() not in _PLACEHOLDER_VALUES
-    )
+    return bool(get_elevenlabs_api_key() and get_elevenlabs_agent_id())
 
 
 async def get_signed_agent_url() -> tuple[str | None, str | None]:

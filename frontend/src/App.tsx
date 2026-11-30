@@ -363,14 +363,16 @@ export const App: React.FC = () => {
       const resp = await transcribeAudioEndpoint(base64Wav, "auto");
 
       if (resp.status === "ok" && resp.transcript) {
-        const textDetected = detectLanguageFromText(
-          resp.transcript,
-          resp.detected_language || languageRef.current
-        );
+        const prevLang = languageRef.current;
+        const sttFallback =
+          prevLang !== "en" ? prevLang : resp.detected_language || prevLang;
+        const textDetected = detectLanguageFromText(resp.transcript, sttFallback);
         const detectedLang: LanguageCode =
           textDetected !== "en"
             ? textDetected
-            : resp.detected_language || textDetected || languageRef.current;
+            : resp.detected_language && prevLang === "en"
+            ? resp.detected_language
+            : textDetected;
         setLanguage(detectedLang);
         languageRef.current = detectedLang;
         await runChatTurn(
@@ -672,8 +674,10 @@ export const App: React.FC = () => {
           onMessage: (payload) => {
             const text = (payload.message || "").trim();
             if (!text) return;
-            const role: "user" | "assistant" =
-              payload.role === "user" ? "user" : "assistant";
+            const rawRole =
+              (payload as { role?: string; source?: string }).role ??
+              (payload as { role?: string; source?: string }).source;
+            const role: "user" | "assistant" = rawRole === "user" ? "user" : "assistant";
 
             const detected = detectLanguageFromText(text, languageRef.current);
             if (detected !== languageRef.current) {
@@ -697,7 +701,9 @@ export const App: React.FC = () => {
             }
           },
           onError: (msg) => {
-            setVoiceError(msg || "ElevenLabs Agent connection error.");
+            setVoiceError(
+              typeof msg === "string" && msg ? msg : "ElevenLabs Agent connection error."
+            );
           },
         });
 
@@ -759,6 +765,11 @@ export const App: React.FC = () => {
   }, [stopActiveCapture]);
 
   const handleOrbTapDuringSession = useCallback(() => {
+    // ElevenLabs Agent manages full-duplex audio over its own WebSocket session
+    if (elConversationRef.current) {
+      return;
+    }
+
     // Barge-in: if Sahayak is speaking, stop TTS and start listening immediately
     if (phase === "speaking") {
       stopSpeaking();
@@ -793,14 +804,14 @@ export const App: React.FC = () => {
       languageRef.current = detectedLang;
       void runChatTurn(
         cleaned,
-        detectedLang,
+        activeMode === "wispr" ? "auto" : detectedLang,
         detectedLang,
         profileRef.current,
         true,
         providerLabel
       );
     },
-    [runChatTurn]
+    [activeMode, runChatTurn]
   );
 
   const handleSelectLanguage = (newLang: LanguageCode) => {
